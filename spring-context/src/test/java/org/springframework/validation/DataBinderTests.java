@@ -822,6 +822,39 @@ class DataBinderTests {
 		assertThat(binder.getBindingResult().getSuppressedFields()).containsExactly("someMap[key3]", "someMap[key4]");
 	}
 
+	@ParameterizedTest  // CVE-2026-59374
+	@ValueSource(strings = {"spouse.[.name", "spouse.].name", "spouse.][.name", "spouse.X[.name", "spouse.X].name"})
+	void bindingWithDisallowedNestedFieldViaUnbalancedBrackets(String field) throws BindException {
+		TestBean rod = new TestBean();
+		rod.setSpouse(new TestBean("Kerry"));
+		DataBinder binder = new DataBinder(rod);
+		binder.setDisallowedFields("spouse.name");
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add("name", "Rod");
+		pvs.add(field, "Mallory");
+
+		binder.bind(pvs);
+		binder.close();
+
+		assertThat(rod.getName()).isEqualTo("Rod");
+		assertThat(rod.getSpouse().getName()).isEqualTo("Kerry");
+	}
+
+	@ParameterizedTest  // CVE-2026-59374
+	@ValueSource(strings = {"someMap[key1]x", "someMap[key1]xyz", "someMap['key1']x", "someMap[\"key1\"]x"})
+	void bindingWithDisallowedMapFieldViaTrailingTokens(String field) {
+		TestBean rod = new TestBean();
+		DataBinder binder = new DataBinder(rod);
+		binder.setDisallowedFields("someMap[key1]");
+
+		MutablePropertyValues pvs = new MutablePropertyValues();
+		pvs.add(field, "value1");
+
+		assertThatExceptionOfType(InvalidPropertyException.class).isThrownBy(() -> binder.bind(pvs));
+		assertThat(rod.getSomeMap()).isEmpty();
+	}
+
 	/**
 	 * Tests for required field, both null, non-existing and empty strings.
 	 */
